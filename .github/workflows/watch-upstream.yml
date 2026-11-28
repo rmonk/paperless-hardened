@@ -1,0 +1,58 @@
+name: Watch upstream releases
+
+on:
+  schedule:
+    - cron: '37 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Open PR for a new paperless-ngx image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current="$(tr -d '[:space:]' < UPSTREAM_VERSION)"
+          # Follow the published image's version tags rather than GitHub releases: the image is
+          # pushed some time after the release is tagged.
+          token="$(curl -fsS 'https://ghcr.io/token?scope=repository:paperless-ngx/paperless-ngx:pull' | jq -r .token)"
+          latest="$(curl -fsS -H "Authorization: Bearer $token" 'https://ghcr.io/v2/paperless-ngx/paperless-ngx/tags/list?n=100000' \
+            | jq -r '.tags[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          echo "current=$current latest=$latest"
+          [ -n "$latest" ] || { echo "no version tags found"; exit 1; }
+          [ "$current" != "$latest" ] || { echo "up to date"; exit 0; }
+
+          branch="upstream/$latest"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            # Any PR, open or closed, means this version was already handled (a closed one was
+            # turned down on purpose). No PR means an earlier run pushed and then failed: finish it.
+            pr="$(gh pr list --head "$branch" --state all --json number --jq '.[0].number')"
+            if [ -n "$pr" ]; then
+              echo "branch $branch already has PR #$pr"; exit 0
+            fi
+            echo "branch $branch exists without a PR; opening one"
+          else
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -c "$branch"
+            echo "$latest" > UPSTREAM_VERSION
+            git commit -am "Bump upstream paperless-ngx to $latest"
+            git push origin "$branch"
+          fi
+
+          # Events from GITHUB_TOKEN don't start workflows, but workflow_dispatch does.
+          gh workflow run build.yml --ref "$branch"
+
+          gh pr create --base main --head "$branch" \
+            --title "Bump upstream paperless-ngx to $latest" \
+            --body "Upstream release notes: https://github.com/paperless-ngx/paperless-ngx/releases/tag/v$latest
+
+          The build workflow has been dispatched on this branch (PRs opened with GITHUB_TOKEN do not trigger it on their own). If the build fails on an anchor, upstream changed how the image starts: review overlay/Dockerfile. If python-floors reports a no-op, upstream caught up: drop that floor. Merge when it is green; merging publishes \`$latest-hardened\` and \`latest-hardened\`."

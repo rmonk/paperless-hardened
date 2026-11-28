@@ -1,0 +1,17 @@
+# Python packages in paperless's system site-packages (/usr/local/lib/python3.*) raised to a
+# minimum ("floor") version.
+#
+# Format: <name> <minimum> <cap>   (cap is exclusive: stay below it)
+# A floor only ever raises a version. When upstream ships the floor or newer, the line
+# becomes a no-op (the build log says so): delete it then. Everything not listed stays at
+# exactly the version upstream shipped (frozen from site-packages as constraints).
+#
+# nltk: CVE-2026-128138 (critical) plus 14 HIGH and 19 MEDIUM, all fixed in 3.10.4 (patch
+# release, 2026-10-21). Used for text preprocessing in matching and the classifier.
+nltk        3.10.4  3.11
+# oauthlib (via requests-oauthlib, used by django-allauth's social accounts): CVE-2026-49272
+# (HIGH), fixed in 4.0.1 (patch release, 2026-10-31).
+oauthlib    4.0.1   5
+# tornado (only used by flower, which is off unless PAPERLESS_ENABLE_FLOWER is set): 2 MEDIUM
+# and 1 LOW, fixed in 6.6 / 6.6.1. flower accepts tornado>=5.0,<7.0.
+tornado     6.6.1   7
