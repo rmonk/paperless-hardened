@@ -1,4 +1,12 @@
 # Accepted findings for the hardened image. Every entry needs a reason, a package URL
 # scope and an expiry date; when it expires the build fails again and the entry must be
 # re-reviewed. Format: https://trivy.dev/latest/docs/configuration/filtering/#trivyignoreyaml
-vulnerabilities: []
+vulnerabilities:
+  # The bug is in the `transformers serve` HTTP server, which paperless never starts: it only
+  # uses the library through llama-index's HuggingFaceEmbedding (optional AI embeddings).
+  # The fix (5.25.0) needs huggingface-hub >= 2.4, but upstream's sentence-transformers 6.1.0
+  # requires < 2, so a floor alone can't resolve. Drop this when upstream moves transformers.
+  - id: CVE-2026-145808
+    purls: ["pkg:pypi/transformers@5.13.1"]
+    statement: "transformers serve only; paperless never runs that server"
+    expired_at: 2027-02-15
